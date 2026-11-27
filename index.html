@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>回译练习 · AI批改</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f2f5f9; color: #1c2733;
+    font-family: "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-size: 15px; line-height: 1.7;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  h1 { font-size: 22px; margin: 0; }
+  header .sub { color: #7a8896; font-size: 13px; }
+  .card {
+    background: #fff; border-radius: 12px; padding: 18px 20px; margin-bottom: 16px;
+    box-shadow: 0 1px 4px rgba(16,36,60,.08);
+  }
+  .stepTitle { font-size: 16px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .num {
+    width: 22px; height: 22px; border-radius: 50%; background: #2f6fed; color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 13px; flex: none;
+  }
+  textarea {
+    width: 100%; min-height: 84px; padding: 10px 12px; border: 1px solid #ccd6e0; border-radius: 8px;
+    font: inherit; resize: vertical; outline: none; background: #fbfdff;
+  }
+  textarea:focus { border-color: #2f6fed; }
+  button {
+    border: none; border-radius: 8px; padding: 9px 18px; font: inherit; cursor: pointer;
+    background: #2f6fed; color: #fff; margin: 10px 8px 0 0;
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { background: #9db6e8; cursor: not-allowed; }
+  button.ghost { background: #e8eef6; color: #2b4258; }
+  button.danger { background: #fdecec; color: #c0392b; }
+  button.small { padding: 5px 12px; font-size: 13px; margin: 4px 6px 0 0; }
+  .msg { font-size: 13px; color: #c0392b; }
+  .msg.ok { color: #178a4c; }
+  .hint { font-size: 13px; color: #7a8896; }
+  .hidden { display: none !important; }
+  label { display: block; margin: 10px 0 4px; font-size: 14px; color: #41546b; }
+  input {
+    width: 100%; padding: 8px 12px; border: 1px solid #ccd6e0; border-radius: 8px;
+    font: inherit; outline: none; background: #fbfdff;
+  }
+  input:focus { border-color: #2f6fed; }
+  #scoreBadge {
+    margin-left: auto; font-size: 14px; font-weight: 700; padding: 3px 12px; border-radius: 20px;
+  }
+  .score-hi { background: #e3f7ea; color: #178a4c; }
+  .score-mid { background: #fff5df; color: #b9770e; }
+  .score-low { background: #fdecec; color: #c0392b; }
+  #result h1,#result h2,#result h3,#result h4 { font-size: 15px; margin: 14px 0 4px; }
+  #result ul { margin: 6px 0; padding-left: 22px; }
+  #result p { margin: 8px 0; }
+  #result code { background: #eef3f9; padding: 1px 6px; border-radius: 4px; }
+  .histItem { border-top: 1px solid #eef2f6; padding: 10px 2px; cursor: pointer; }
+  .histItem:hover { background: #f7fafd; }
+  .histHead { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .histDate { color: #7a8896; font-size: 12.5px; flex: none; }
+  .histScore { font-weight: 700; flex: none; }
+  .histText { color: #41546b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .histDetail { margin-top: 10px; font-size: 14px; background: #f8fafc; border-radius: 8px; padding: 10px 14px; }
+  .histDetail .lbl { color: #7a8896; font-size: 12.5px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>回译练习 · AI 批改</h1>
+      <div class="sub">英文原文 → 中文题面 → 你译回英文 → AI 对比批改</div>
+    </div>
+    <button id="btnSettings" class="ghost">⚙ 接口设置</button>
+  </header>
+
+  <section id="settingsBox" class="card hidden">
+    <label>服务商</label>
+    <select id="provider" style="width:100%;padding:8px 12px;border:1px solid #ccd6e0;border-radius:8px;font:inherit;"></select>
+    <label>接口地址（OpenAI 兼容，以 /chat/completions 前的路径为准）</label>
+    <input id="base" placeholder="https://api.deepseek.com">
+    <label>模型名</label>
+    <input id="model" placeholder="deepseek-chat">
+    <label>API Key</label>
+    <input id="key" type="password" placeholder="sk-...">
+    <p class="hint">
+      Key 只保存在你自己电脑的浏览器里，不会上传到任何第三方。<br>
+      · DeepSeek：<a href="https://platform.deepseek.com" target="_blank">platform.deepseek.com</a> 注册充值，几元能用很久<br>
+      · 硅基流动：<a href="https://siliconflow.cn" target="_blank">siliconflow.cn</a> 注册即有免费模型可用<br>
+      · 不填 Key 也能用：交卷时自动切换"手动模式"（复制提示词发给任意网页版 AI，再把回复贴回来）
+    </p>
+    <button id="btnSave">保存设置</button>
+    <button id="btnTest" class="ghost">测试连接</button>
+    <span id="testMsg"></span>
+  </section>
+
+  <section class="card">
+    <div class="stepTitle"><span class="num">1</span> 素材：粘贴一段英文原文</div>
+    <div id="samples"></div>
+    <textarea id="original" placeholder="台词、新闻、课文都行，两三句到一段为宜"></textarea>
+    <button id="btnGenZh">AI 生成中文题面</button>
+    <span id="genMsg" class="msg"></span>
+  </section>
+
+  <section class="card">
+    <div class="stepTitle"><span class="num">2</span> 题面：把下面中文译回英文</div>
+    <textarea id="chinese" placeholder="点上方按钮自动生成；也可以自己粘一段中文译文进来"></textarea>
+    <textarea id="answer" style="min-height:100px" placeholder="在这里写出你的英文回译，写完再对照原文"></textarea>
+    <button id="btnGrade">交卷，AI 批改</button>
+    <span id="gradeMsg" class="msg"></span>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <div class="stepTitle"><span class="num">3</span> 批改结果 <span id="scoreBadge"></span></div>
+    <div id="result"></div>
+  </section>
+
+  <section class="card hidden" id="manualBox">
+    <div class="stepTitle"><span class="num">✋</span> 手动模式</div>
+    <p class="hint" style="margin:0 0 8px">
+      批改提示词已复制到剪贴板。把它发给任意网页版 AI（DeepSeek / Kimi / 豆包等），
+      再把 AI 的<b>完整回复</b>原样粘贴到下面。
+    </p>
+    <button id="btnCopyAgain" class="ghost small">再复制一次提示词</button>
+    <textarea id="manualReply" style="min-height:120px" placeholder="把 AI 的回复粘贴到这里"></textarea>
+    <button id="btnRenderManual">渲染批改结果</button>
+    <span id="manualMsg" class="msg"></span>
+  </section>
+
+  <section class="card">
+    <div class="stepTitle">练习记录 <button id="btnClear" class="danger small" style="margin-left:auto">清空记录</button></div>
+    <div id="history"></div>
+  </section>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const PRESETS = {
+  deepseek:    { name: 'DeepSeek（推荐，便宜）', base: 'https://api.deepseek.com', model: 'deepseek-chat' },
+  siliconflow: { name: '硅基流动（有免费模型）', base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-7B-Instruct' },
+  custom:      { name: '自定义（OpenAI 兼容接口）', base: '', model: '' }
+};
+const SAMPLES = [
+  { t: '《绝命毒师》台词', text: 'I am not in danger, Skyler. I am the danger. A guy opens his door and gets shot, and you think that of me? No. I am the one who knocks!' },
+  { t: '日常口语段', text: 'Look, I know you mean well, but I have been doing this for ten years, and honestly, the only thing that keeps me going is knowing that what I do actually matters to someone. So either you trust me to handle it my way, or you can find someone else.' },
+  { t: '书面语段', text: 'Despite years of effort, many students still find it difficult to express complex ideas in a second language. Research suggests that regular practice, especially translating between languages and comparing the results, can noticeably improve both fluency and accuracy.' }
+];
+
+/* ---------- 设置 ---------- */
+function getSettings() {
+  try { return JSON.parse(localStorage.getItem('hty_settings')) || {}; } catch (e) { return {}; }
+}
+function fillProviderSelect() {
+  const sel = $('#provider');
+  sel.innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  const s = getSettings();
+  sel.value = s.provider || 'deepseek';
+}
+function syncPresetFields() {
+  const p = PRESETS[$('#provider').value];
+  $('#base').value = $('#base').dataset.touched || p.base || '';
+  $('#model').value = $('#model').dataset.touched || p.model || '';
+}
+$('#provider').addEventListener('change', () => {
+  $('#base').dataset.touched = ''; $('#model').dataset.touched = '';
+  syncPresetFields();
+});
+['base', 'model'].forEach(id => $('#' + id).addEventListener('input', e => { e.target.dataset.touched = '1'; }));
+$('#btnSettings').addEventListener('click', () => {
+  $('#settingsBox').classList.toggle('hidden');
+  const s = getSettings();
+  $('#key').value = s.key || '';
+});
+$('#btnSave').addEventListener('click', () => {
+  localStorage.setItem('hty_settings', JSON.stringify({
+    provider: $('#provider').value, base: $('#base').value.trim(),
+    model: $('#model').value.trim(), key: $('#key').value.trim()
+  }));
+  flash('#testMsg', '已保存', true);
+});
+$('#btnTest').addEventListener('click', async () => {
+  localStorage.setItem('hty_settings', JSON.stringify({
+    provider: $('#provider').value, base: $('#base').value.trim(),
+    model: $('#model').value.trim(), key: $('#key').value.trim()
+  }));
+  $('#btnTest').disabled = true; flash('#testMsg', '测试中…', true);
+  try {
+    await chat([{ role: 'user', content: '只回复两个字：正常' }]);
+    flash('#testMsg', '连接正常 ✓', true);
+  } catch (e) { flash('#testMsg', e.message, false); }
+  $('#btnTest').disabled = false;
+});
+
+/* ---------- AI 调用 ---------- */
+async function chat(messages) {
+  const s = getSettings();
+  if (!s.key) throw new Error('NO_KEY');
+  const url = (s.base || '').replace(/\/+$/, '') + '/chat/completions';
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + s.key },
+      body: JSON.stringify({ model: s.model, messages, temperature: 0.3 })
+    });
+  } catch (e) {
+    throw new Error('网络请求失败：该接口可能不允许浏览器直连，请换服务商或使用手动模式');
+  }
+  if (!resp.ok) {
+    const t = await resp.text();
+    throw new Error('接口报错 ' + resp.status + '：' + t.slice(0, 200));
+  }
+  const data = await resp.json();
+  const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!content) throw new Error('接口返回内容为空');
+  return content.trim();
+}
+
+/* ---------- 提示词 ---------- */
+function zhPrompt(orig) {
+  return '你是专业翻译。把下面的英文翻译成自然的简体中文，只输出译文本身，不要任何解释或引号：\n\n' + orig;
+}
+function gradePrompt(orig, zh, ans) {
+  return `我在做英语回译练习。下面①是英文原文，②是它的中文译文，③是我看着中文译回英文的版本。
+请你扮演严格的英语写作老师：
+1. 逐句对比③和①，指出我在用词、搭配、句式上与母语者的差距；
+2. 每处差距给出1-2个地道改写；
+3. 标出①里值得摘背的地道表达；
+4. 最后单独一行输出"综合评分：X/10"，并用一句话只说一条最值得改进的点。
+请用简体中文回答。
+
+【英文原文】
+${orig}
+
+【中文译文】
+${zh}
+
+【我的回译】
+${ans}`;
+}
+
+/* ---------- 小工具 ---------- */
+function flash(sel, text, ok) {
+  const el = $(sel);
+  el.textContent = text;
+  el.className = 'msg' + (ok ? ' ok' : '');
+  setTimeout(() => { if (el.textContent === text) el.textContent = ''; }, 8000);
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove(); return ok;
+  }
+}
+function mdRender(t) {
+  t = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inline = s => s
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  let html = '', inUl = false;
+  for (const raw of t.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (/^([-*•])\s+/.test(line)) {
+      if (!inUl) { html += '<ul>'; inUl = true; }
+      html += '<li>' + inline(line.replace(/^([-*•])\s+/, '')) + '</li>';
+      continue;
+    }
+    if (inUl) { html += '</ul>'; inUl = false; }
+    if (!line) continue;
+    const h = line.match(/^(#{1,4})\s+(.*)/);
+    if (h) { html += '<h' + h[1].length + '>' + inline(h[2]) + '</h' + h[1].length + '>'; continue; }
+    html += '<p>' + inline(line) + '</p>';
+  }
+  if (inUl) html += '</ul>';
+  return html || '<p>（空）</p>';
+}
+function extractScore(text) {
+  const m = text.match(/综合评分[：:]*\s*(\d+(?:\.\d+)?)\s*\/\s*10/) || text.match(/(\d+(?:\.\d+)?)\s*\/\s*10/);
+  return m ? parseFloat(m[1]) : null;
+}
+function showResult(feedback) {
+  $('#result').innerHTML = mdRender(feedback);
+  const badge = $('#scoreBadge');
+  const score = extractScore(feedback);
+  if (score != null) {
+    badge.textContent = '评分 ' + score + '/10';
+    badge.className = score >= 8 ? 'score-hi' : score >= 6 ? 'score-mid' : 'score-low';
+  } else { badge.textContent = ''; badge.className = ''; }
+  $('#resultCard').classList.remove('hidden');
+  $('#resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return score;
+}
+
+/* ---------- 历史 ---------- */
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem('hty_history')) || []; } catch (e) { return []; }
+}
+function addHistory(item) {
+  const h = loadHistory();
+  h.unshift(Object.assign({ ts: Date.now() }, item));
+  localStorage.setItem('hty_history', JSON.stringify(h.slice(0, 50)));
+  renderHistory();
+}
+function renderHistory() {
+  const h = loadHistory();
+  const box = $('#history');
+  if (!h.length) { box.innerHTML = '<p class="hint" style="margin:6px 0 0">还没有练习记录，从上面开始第一练吧。</p>'; return; }
+  box.innerHTML = h.map((it, i) => {
+    const d = new Date(it.ts);
+    const date = d.getMonth() + 1 + '月' + d.getDate() + '日 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    const cls = it.score == null ? '' : it.score >= 8 ? 'score-hi' : it.score >= 6 ? 'score-mid' : 'score-low';
+    const score = it.score == null ? '' : `<span class="histScore ${cls}">${it.score}/10</span>`;
+    return `<div class="histItem" data-i="${i}">
+      <div class="histHead"><span class="histDate">${date}</span>${score}<span class="histText">${it.original.slice(0, 60).replace(/</g, '&lt;')}</span></div>
+      <div class="histDetail hidden">
+        <div class="lbl">原文</div><div>${it.original.replace(/</g, '&lt;')}</div>
+        <div class="lbl">中文题面</div><div>${it.chinese.replace(/</g, '&lt;')}</div>
+        <div class="lbl">我的回译</div><div>${it.answer.replace(/</g, '&lt;')}</div>
+        <div class="lbl">批改</div><div>${mdRender(it.feedback)}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+$('#history').addEventListener('click', e => {
+  const item = e.target.closest('.histItem');
+  if (item) item.querySelector('.histDetail').classList.toggle('hidden');
+});
+$('#btnClear').addEventListener('click', () => {
+  if (confirm('确定清空全部练习记录？')) { localStorage.removeItem('hty_history'); renderHistory(); }
+});
+
+/* ---------- 示例 ---------- */
+$('#samples').innerHTML = '<span class="hint">示例：</span>' +
+  SAMPLES.map((s, i) => `<button class="ghost small" data-s="${i}">${s.t}</button>`).join('') +
+  ' <span class="hint" style="font-size:12px">（想练自己的素材：找双语字幕台词、《经济学人》选段，粘贴到下面即可）</span>';
+$('#samples').addEventListener('click', e => {
+  const b = e.target.closest('button[data-s]');
+  if (b) $('#original').value = SAMPLES[+b.dataset.s].text;
+});
+
+/* ---------- 出题 ---------- */
+$('#btnGenZh').addEventListener('click', async () => {
+  const orig = $('#original').value.trim();
+  if (!orig) { flash('#genMsg', '请先粘贴英文原文'); return; }
+  $('#btnGenZh').disabled = true; flash('#genMsg', '生成中…', true);
+  try {
+    $('#chinese').value = await chat([{ role: 'user', content: zhPrompt(orig) }]);
+    flash('#genMsg', '已生成，请开始作答 ↓', true);
+  } catch (e) {
+    if (e.message === 'NO_KEY') flash('#genMsg', '未填 Key：可在"接口设置"里填，或自己用 DeepL / 网页版 AI 把原文翻成中文，粘到题面框');
+    else flash('#genMsg', e.message);
+  }
+  $('#btnGenZh').disabled = false;
+});
+
+/* ---------- 批改 ---------- */
+let lastPrompt = '';
+$('#btnGrade').addEventListener('click', async () => {
+  const orig = $('#original').value.trim(), zh = $('#chinese').value.trim(), ans = $('#answer').value.trim();
+  if (!orig || !zh || !ans) { flash('#gradeMsg', '原文、题面、回译三样都要有才能批改'); return; }
+  lastPrompt = gradePrompt(orig, zh, ans);
+  $('#btnGrade').disabled = true; flash('#gradeMsg', '批改中…', true);
+  try {
+    const feedback = await chat([{ role: 'user', content: lastPrompt }]);
+    const score = showResult(feedback);
+    addHistory({ score, original: orig, chinese: zh, answer: ans, feedback });
+    flash('#gradeMsg', '', true);
+  } catch (e) {
+    if (e.message === 'NO_KEY') {
+      await startManual();
+      flash('#gradeMsg', '', true);
+    } else flash('#gradeMsg', e.message);
+  }
+  $('#btnGrade').disabled = false;
+});
+async function startManual() {
+  const ok = await copyText(lastPrompt);
+  $('#manualBox').classList.remove('hidden');
+  $('#manualBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!ok) flash('#manualMsg', '复制失败，请点"再复制一次提示词"');
+}
+$('#btnCopyAgain').addEventListener('click', async () => {
+  const ok = await copyText(lastPrompt);
+  flash('#manualMsg', ok ? '已复制' : '复制失败，请手动全选复制', ok);
+});
+$('#btnRenderManual').addEventListener('click', () => {
+  const reply = $('#manualReply').value.trim();
+  if (!reply) { flash('#manualMsg', '先把 AI 的回复粘贴进来'); return; }
+  const orig = $('#original').value.trim(), zh = $('#chinese').value.trim(), ans = $('#answer').value.trim();
+  const score = showResult(reply);
+  addHistory({ score, original: orig, chinese: zh, answer: ans, feedback: reply });
+  flash('#manualMsg', '已保存到练习记录', true);
+  $('#manualBox').classList.add('hidden');
+});
+
+/* ---------- 初始化 ---------- */
+fillProviderSelect();
+syncPresetFields();
+$('#key').value = getSettings().key || '';
+renderHistory();
+</script>
+</body>
+</html>
